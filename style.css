@@ -332,6 +332,11 @@ button + button { margin-left: 8px; }
 .dropzone span { font-size: 12.5px; color: var(--text-subtle); }
 
 .qg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 18px; }
+.qg-hidden-field { margin: 4px 0 14px; flex-wrap: wrap; }
+.qg-ref { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-muted); }
+.qg-ref-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; font-size: 12.5px; color: var(--text-muted); }
+.qg-ref-keys select { flex: 1 1 200px; }
+.qg-hidden-field.hidden, .qg-ref-keys.hidden { display: none; } /* .checkbox / 위 flex 규칙이 .hidden 보다 뒤에 있어서 */
 .qg-table-wrap { overflow-x: auto; margin: 6px 0 4px; }
 .qg-table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
 .qg-table th, .qg-table td { border-bottom: 1px solid var(--border); padding: 7px 8px; text-align: left; vertical-align: top; }

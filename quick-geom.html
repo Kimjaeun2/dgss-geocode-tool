@@ -60,7 +60,11 @@
         <input type="text" id="qgHeaderRow" inputmode="numeric">
       </div>
       <div class="field">
-        <label for="qgAddr">주소 열</label>
+        <label for="qgCoord">좌표 열 <span class="badge">있으면 검색 없이 그대로 사용</span></label>
+        <select id="qgCoord"></select>
+      </div>
+      <div class="field">
+        <label for="qgAddr">주소 열 <span class="badge">좌표가 없으면 이 주소로 검색</span></label>
         <select id="qgAddr"></select>
       </div>
       <div class="field">
@@ -79,6 +83,22 @@
         <label for="qgCrs">좌표계 (SRID)</label>
         <select id="qgCrs"></select>
       </div>
+    </div>
+
+    <label class="checkbox qg-hidden-field hidden" id="qgHiddenField">
+      <input type="checkbox" id="qgSkipHidden" checked>
+      숨긴 행 <b id="qgHiddenCount">0</b>개는 빼고 보이는 행만 처리 <span class="badge">결과 파일에 보이는 행만 모은 '레이어' 시트를 따로 만듭니다</span>
+    </label>
+
+    <div class="field qg-ref">
+      <label for="qgRef">참조 시트 <span class="badge">좌표·위치가 없는 행을 다른 시트에서 번호로 찾아 채움</span></label>
+      <select id="qgRef"></select>
+      <input type="file" id="qgRefFile" accept=".xlsx,.xls" hidden>
+      <div class="qg-ref-keys hidden" id="qgRefKeys">
+        <span>이 시트의</span> <select id="qgKey"></select>
+        <span>= 참조 시트의</span> <select id="qgRefKey"></select>
+      </div>
+      <div id="qgRefNote" class="status"></div>
     </div>
 
     <div class="qg-table-wrap">
