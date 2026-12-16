@@ -16,6 +16,7 @@ if (typeof XLSX === 'undefined') missingLibs.push('XLSX (엑셀 읽기/쓰기, c
 if (typeof kakao === 'undefined' || !kakao.maps || !kakao.maps.services) missingLibs.push('카카오맵 JS SDK (dapi.kakao.com)');
 if (typeof Addr === 'undefined') missingLibs.push('src/address.js');
 if (typeof Pnu === 'undefined') missingLibs.push('src/pnu.js');
+if (typeof Split === 'undefined') missingLibs.push('src/split.js');
 
 if (missingLibs.length) {
   const box = document.getElementById('uploadStatus');
@@ -231,6 +232,7 @@ $('pnuStartBtn').addEventListener('click', async () => {
     if (!s.enabled || !s.pnuColIdx) return;
     s.pnuProcessed = true;
     s.pnuStats = { total: 0, ok: 0, fail: 0, pnuMissing: 0 };
+    s.pnuOkRows = new Set(); // 변환에 성공한 행 — 저장 시 '결과_완료'
     for (let i = 1; i < s.aoa.length; i++) {
       const addr = Addr.normalize(s.aoa[i][s.pnuColIdx.road]);
       if (addr !== '') { targets.push({ sheetIdx, rowIndex: i }); s.pnuStats.total++; }
@@ -271,6 +273,7 @@ $('pnuStartBtn').addEventListener('click', async () => {
           }
         }
         sheet.pnuStats.ok++;
+        sheet.pnuOkRows.add(rowIndex);
       } else {
         pnuReviewList.push({ sheetIdx, rowIndex, address: addr, reason: r.reason });
         sheet.pnuStats.fail++;
@@ -353,10 +356,31 @@ function highlightMismatchRows(ws, aoa) {
   }
 }
 
+/** 처리한 시트 하나를 Split.build 입력으로 만든다. 중지로 못 한 행·도로명이 빈 행은 pending. */
+function splitGroup(sheet) {
+  const sheetIdx = sheets.indexOf(sheet);
+  const reasons = new Map(pnuReviewList
+    .filter((it) => it.sheetIdx === sheetIdx)
+    .map((it) => [it.rowIndex, it.reason]));
+  const r0 = XLSX.utils.decode_range(workbook.Sheets[sheet.name]['!ref'] || 'A1').s.r;
+  const out = reorderForPnuOutput(sheet);
+
+  return {
+    sheet: sheet.name,
+    header: out[0],
+    rows: out.slice(1).map((values, k) => {
+      const i = k + 1;
+      const state = reasons.has(i) ? 'error' : sheet.pnuOkRows.has(i) ? 'done' : 'pending';
+      return { no: r0 + i + 1, values, state, reason: reasons.get(i) };
+    }),
+  };
+}
+
 $('pnuDownloadBtn').addEventListener('click', () => {
   const used = new Set();
   const outNames = [];
   const outSheets = {};
+  const groups = [];
 
   workbook.SheetNames.forEach((name) => {
     const origName = uniqueName(name, used);
@@ -367,17 +391,17 @@ $('pnuDownloadBtn').addEventListener('click', () => {
     const s = sheets.find((x) => x.name === name);
     if (!s || !s.pnuProcessed || !s.pnuColIdx) return;
 
-    const dName = doneSheetName(name, used, '_지번PNU');
-    used.add(dName);
+    groups.push(splitGroup(s));
+  });
 
-    const aoa = reorderForPnuOutput(s);
-    const ws = XLSX.utils.aoa_to_sheet(aoa);
-    highlightMismatchRows(ws, aoa);
-    const oldWs = workbook.Sheets[name];
-    if (oldWs['!freeze']) ws['!freeze'] = oldWs['!freeze'];
-
-    outNames.push(dName);
-    outSheets[dName] = ws;
+  // 원본 시트들 뒤에 결과 3개 시트 (입력 시트가 여러 개여도 합쳐서 3개)
+  Split.build(groups, { reason: true }).forEach((part) => {
+    const n = uniqueName(part.name, used);
+    used.add(n);
+    const ws = XLSX.utils.aoa_to_sheet(part.aoa);
+    highlightMismatchRows(ws, part.aoa);
+    outNames.push(n);
+    outSheets[n] = ws;
   });
 
   const summary = [['시트', '대상', '성공', '실패', '미처리', 'PNU미확정']];

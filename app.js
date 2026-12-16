@@ -22,6 +22,7 @@ if (typeof kakao === 'undefined' || !kakao.maps || !kakao.maps.services) missing
 if (typeof Addr === 'undefined') missingLibs.push('src/address.js');
 if (typeof Gate === 'undefined') missingLibs.push('src/gate.js');
 if (typeof Dict === 'undefined') missingLibs.push('src/dictionary.js');
+if (typeof Split === 'undefined') missingLibs.push('src/split.js');
 if (typeof window.CRS_LIST === 'undefined') missingLibs.push('src/crs.js');
 
 if (missingLibs.length) {
@@ -740,9 +741,11 @@ $('startBtn').addEventListener('click', async () => {
     if (!s.enabled || !s.colIdx) return;
     s.processed = true;
     s.stats = { total: 0, ok: 0, place: 0, dict: 0, skip: 0, fail: 0 };
+    s.pendingRows = new Set(); // 아직 처리 안 한 행 — 중지하면 남고, 저장 시 '결과_전체'에만 넣는다
     for (let i = 1; i < s.aoa.length; i++) {
       if (getAddress(s, s.aoa[i]) !== '') {
         targets.push({ sheetIdx, rowIndex: i });
+        s.pendingRows.add(i);
         s.stats.total++;
       }
     }
@@ -775,6 +778,7 @@ $('startBtn').addEventListener('click', async () => {
         if (!row[ci.sojaeji]) row[ci.sojaeji] = addr;
         // 기존 좌표를 그대로 두더라도 geom 칸이 비어 있으면 그 좌표로 채워준다.
         if (ci.geom >= 0 && !row[ci.geom]) row[ci.geom] = toWkt(row[ci.x], row[ci.y]);
+        sheet.pendingRows.delete(rowIndex);
         skip++; sheet.stats.skip++; done++; tick();
         continue;
       }
@@ -808,6 +812,7 @@ $('startBtn').addEventListener('click', async () => {
         });
         fail++; sheet.stats.fail++;
       }
+      sheet.pendingRows.delete(rowIndex);
       done++; tick();
     }
   }
@@ -1232,13 +1237,39 @@ function reorderForOutput(sheet) {
   return sheet.aoa.map((row) => order.map((idx) => (idx < row.length ? row[idx] : '')));
 }
 
+/**
+ * 처리한 시트 하나를 Split.build 입력으로 만든다. 상태는 저장하는 순간 기준이라,
+ * 지도에서 보정한 행은 다시 저장하면 완료로 간다. 화면의 시트/사유 필터는 보지 않는다.
+ * kept: 중복 제거 후 남는 행들.
+ */
+function splitGroup(sheet, kept) {
+  const ci = sheet.colIdx;
+  const sheetIdx = sheets.indexOf(sheet);
+  const reasons = new Map(reviewList
+    .filter((it) => it.sheetIdx === sheetIdx && !it.resolved)
+    .map((it) => [it.rowIndex, it.reason]));
+  const r0 = XLSX.utils.decode_range(workbook.Sheets[sheet.name]['!ref'] || 'A1').s.r;
+  const out = reorderForOutput(sheet);
+
+  return {
+    sheet: sheet.name,
+    header: out[0],
+    rows: sheet.aoa.slice(1).map((row, k) => {
+      const i = k + 1;
+      let state = 'pending';
+      if (reasons.has(i)) state = 'error';
+      else if (!sheet.pendingRows.has(i) && isNum(row[ci.x]) && isNum(row[ci.y])) state = 'done';
+      return { no: r0 + i + 1, values: out[i], state, reason: reasons.get(i), duplicate: !kept.has(row) };
+    }),
+  };
+}
+
 $('downloadBtn').addEventListener('click', () => {
   const used = new Set();
   const outNames = [];
   const outSheets = {};
-  const renamed = [];
+  const groups = [];   // 결과 3개 시트의 재료 (src/split.js)
   const dedupLog = []; // { sheet, address, kept, removed } 시트를 넘나드는 감사 로그
-  let dedupTotal = 0;
 
   workbook.SheetNames.forEach((name) => {
     // 원본 시트는 값·구조를 그대로 통과시킨다.
@@ -1250,26 +1281,21 @@ $('downloadBtn').addEventListener('click', () => {
     const s = sheets.find((x) => x.name === name);
     if (!s || !s.processed || !s.colIdx) return;
 
-    // 바로 뒤에 결과 시트를 붙인다 (A / A_완료 / B / B_완료)
-    const dName = doneSheetName(name, used);
-    used.add(dName);
-    if (dName !== name + '_완료') renamed.push(`${name} -> ${dName}`);
-
     // 시트 안에서만 중복 제거: 확정 주소(대체주소>지번>도로명>소재지)가 같은 행은
-    // 좌표 확정 행 우선 + 첫 행만 남긴다. 원본 시트가 아니라 결과 시트에만 반영한다.
+    // 좌표 확정 행 우선 + 첫 행만 남긴다. 결과_전체·결과_완료에만 반영하고
+    // 원본 시트와 결과_에러는 건드리지 않는다.
     const deduped = dedupeRows(s);
-    dedupTotal += deduped.removed;
     deduped.log.forEach((entry) => dedupLog.push(Object.assign({ sheet: s.name }, entry)));
     if (s.stats) s.stats.dedup = deduped.removed;
+    groups.push(splitGroup(s, new Set(deduped.aoa.slice(1))));
+  });
 
-    // 컬럼 순서가 원본과 달라지므로(주소 뒤에 결과 컬럼 삽입) 열 너비·병합은
-    // 위치가 어긋날 수 있어 옮기지 않는다. 틀 고정만 유지한다.
-    const ws = XLSX.utils.aoa_to_sheet(reorderForOutput({ aoa: deduped.aoa, colIdx: s.colIdx }));
-    const oldWs = workbook.Sheets[name];
-    if (oldWs['!freeze']) ws['!freeze'] = oldWs['!freeze'];
-
-    outNames.push(dName);
-    outSheets[dName] = ws;
+  // 원본 시트들 뒤에 결과 3개 시트 (입력 시트가 여러 개여도 합쳐서 3개)
+  Split.build(groups, { reason: true }).forEach((part) => {
+    const n = uniqueName(part.name, used);
+    used.add(n);
+    outNames.push(n);
+    outSheets[n] = XLSX.utils.aoa_to_sheet(part.aoa);
   });
 
   // 대체주소 사전 사본
@@ -1307,11 +1333,6 @@ $('downloadBtn').addEventListener('click', () => {
     const t = s.stats;
     summary.push([s.name, t.total, t.ok, t.place, t.dict, t.skip, t.fail, t.dedup || 0]);
   });
-  if (renamed.length) {
-    summary.push([]);
-    summary.push(['시트명이 31자를 넘어 축약됨']);
-    renamed.forEach((r) => summary.push([r]));
-  }
   const sn = uniqueName('처리요약', used);
   used.add(sn);
   outNames.push(sn);

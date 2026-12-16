@@ -32,6 +32,7 @@
 <!-- 주소 파싱 · PNU 조립 (순수 모듈, test.html 로 검증됨) -->
 <script src="src/address.js"></script>
 <script src="src/pnu.js"></script>
+<script src="src/split.js"></script>
 </head>
 <body>
 <header>
@@ -107,6 +108,10 @@
     </div>
 
     <div id="pnuDownloadWrap" class="hidden">
+      <p class="hint">
+        원본 시트 뒤에 <code>결과_전체</code> · <code>결과_완료</code> · <code>결과_에러</code>(실패와 사유)
+        3개 시트를 붙여 저장합니다 (처리한 시트가 여러 개여도 합쳐서 3개).
+      </p>
       <button id="pnuDownloadBtn">지번/PNU 결과 다운로드</button>
     </div>
   </section>
