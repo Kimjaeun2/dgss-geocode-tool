@@ -38,8 +38,8 @@ if (missing.length) {
 }
 
 const OUT = { geom: 'geom', level: '좌표결과', found: '찾은주소' };
-const FILL = { 실패: 'FFC9C9', 추정: 'FFF3BF' };
-const LEVELS = ['좌표', '참조', '정확', '추정', '실패'];
+const FILL = { 실패: 'FFC9C9', 확인: 'FFD8A8', 추정: 'FFF3BF' };
+const LEVELS = ['좌표', '참조', '정확', '확인', '추정', '실패'];
 const PLAN_LABEL = { coord: '원본 좌표', ref: '참조 시트 좌표', addr: '주소 검색', refaddr: '참조 시트 주소 검색', name: '장소명 검색', none: '위치 정보 없음' };
 const CONCURRENCY = 5;
 const ERROR_LIMIT = 10; // 카카오 오류가 연속 이만큼이면 쿼터/도메인 문제로 보고 멈춘다
@@ -400,7 +400,17 @@ async function geocode(queries, name) {
 async function resolveRow(idx) {
   const p = st.plans.get(idx) || plan(idx);
   const tail = p.note ? ` · ${p.note}` : '';
-  if (p.kind === 'coord') return { level: '좌표', lon: p.lon, lat: p.lat, found: '원본 좌표' };
+  if (p.kind === 'coord') {
+    // 좌표와 주소가 가리키는 곳이 멀면 둘 중 하나가 틀린 것 — 사람이 보게 '확인'으로 둔다 (위치는 좌표 그대로)
+    const qs = $('qgCompare').checked ? queriesOf(idx) : [];
+    if (qs.length) {
+      const r = await geocode(qs, '');
+      const limit = parseFloat($('qgCompareM').value) || 300;
+      const d = r.level === '정확' ? QuickGeo.distanceM(p.lon, p.lat, parseFloat(r.lon), parseFloat(r.lat)) : 0;
+      if (d > limit) return { level: '확인', lon: p.lon, lat: p.lat, found: `좌표와 주소 위치가 ${Math.round(d).toLocaleString()}m 차이 · 주소: ${r.found}` };
+    }
+    return { level: '좌표', lon: p.lon, lat: p.lat, found: '원본 좌표' };
+  }
   if (p.kind === 'ref') return { level: '참조', lon: p.lon, lat: p.lat, found: '참조 시트 좌표' + tail };
   if (p.kind === 'none') return { level: '실패', found: '위치 정보 없음' + tail };
   const r = await geocode(p.queries, p.name);
@@ -466,14 +476,15 @@ function renderSummary() {
   st.results.forEach((r) => { n[r.level]++; });
   $('qgSummary').innerHTML =
     `<span class="ok">✔ 원본 좌표 ${n.좌표}</span><span class="ok">✔ 참조 ${n.참조}</span>` +
-    `<span class="ok">✔ 주소 정확 ${n.정확}</span><span class="place">◐ 추정 ${n.추정}</span><span class="fail">✖ 실패 ${n.실패}</span>`;
+    `<span class="ok">✔ 주소 정확 ${n.정확}</span><span class="place">◐ 확인 ${n.확인}</span>` +
+    `<span class="place">◐ 추정 ${n.추정}</span><span class="fail">✖ 실패 ${n.실패}</span>`;
 }
 
 /** 아직 확인이 필요한 결과인가 — 저장 시 '결과_에러'로 가는 기준과 같다 */
-const isIssue = (r) => r.level === '추정' || r.level === '실패';
+const isIssue = (r) => r.level === '추정' || r.level === '실패' || r.level === '확인';
 
 function resultCell(r) {
-  const cls = r.level === '추정' ? 'guess' : r.level === '실패' ? 'fail' : 'ok';
+  const cls = r.level === '추정' || r.level === '확인' ? 'guess' : r.level === '실패' ? 'fail' : 'ok';
   return `<span class="qg-level ${cls}">${r.level}</span><div class="qg-found">${escapeHtml(r.found)}</div>`;
 }
 
@@ -500,7 +511,8 @@ function renderIssues() {
     html += `<tr data-idx="${idx}"><td>${excelRow(idx)}</td><td>${escapeHtml(nameOf(idx))}</td>` +
       `<td><input type="text" value="${escapeHtml(guess)}"></td>` +
       `<td>${resultCell(r)}</td>` +
-      `<td><button class="secondary qg-retry">다시 찾기</button></td></tr>`;
+      `<td><button class="secondary qg-retry">${r.level === '확인' ? '주소 위치로' : '다시 찾기'}</button>` +
+      (r.level === '확인' ? ' <button class="secondary qg-keep">좌표 유지</button>' : '') + `</td></tr>`;
   });
   $('qgIssues').innerHTML = html;
   applyIssueFilter();
@@ -508,9 +520,21 @@ function renderIssues() {
 
 /* 다시 찾기: 입력한 글자를 주소로 먼저, 안 되면 장소 이름으로 검색 */
 $('qgIssues').addEventListener('click', async (e) => {
-  if (!e.target.classList.contains('qg-retry')) return;
   const tr = e.target.closest('tr');
-  const idx = parseInt(tr.dataset.idx, 10);
+  const idx = tr ? parseInt(tr.dataset.idx, 10) : NaN;
+  // '확인' 행에서 원본 좌표가 맞다고 판단한 경우: 좌표를 그대로 두고 확인 완료로 바꾼다
+  if (e.target.classList.contains('qg-keep')) {
+    const cur = st.results.get(idx);
+    const res = { level: '좌표', lon: cur.lon, lat: cur.lat, found: '원본 좌표 (확인함)' };
+    st.results.set(idx, res);
+    renderSummary();
+    tr.cells[3].innerHTML = resultCell(res);
+    e.target.remove();
+    tr.querySelector('.qg-retry').textContent = '다시 찾기';
+    applyIssueFilter();
+    return;
+  }
+  if (!e.target.classList.contains('qg-retry')) return;
   const text = str(tr.querySelector('input').value);
   if (!text) return;
   ensureServices();

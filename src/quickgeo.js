@@ -226,7 +226,17 @@
     return 'SRID=' + String(crsCode).replace(/^EPSG:/i, '') + ';POINT(' + x + ' ' + y + ')';
   }
 
+  /** 두 경위도 사이 거리(m) — 하버사인. 좌표 vs 주소 위치 비교용 */
+  function distanceM(lon1, lat1, lon2, lat2) {
+    var rad = Math.PI / 180;
+    var dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 6371008.8 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
   global.QuickGeo = {
+    distanceM: distanceM,
     findHeaderRow: findHeaderRow,
     cleanAddress: cleanAddress,
     looksLikeAddress: looksLikeAddress,
