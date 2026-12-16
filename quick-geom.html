@@ -21,6 +21,7 @@
 <script src="src/address.js"></script>
 <script src="src/gate.js"></script>
 <script src="src/quickgeo.js"></script>
+<script src="src/split.js"></script>
 </head>
 <body>
 <header>
@@ -87,7 +88,7 @@
 
     <label class="checkbox qg-hidden-field hidden" id="qgHiddenField">
       <input type="checkbox" id="qgSkipHidden" checked>
-      숨긴 행 <b id="qgHiddenCount">0</b>개는 빼고 보이는 행만 처리 <span class="badge">결과 파일에 보이는 행만 모은 '레이어' 시트를 따로 만듭니다</span>
+      숨긴 행 <b id="qgHiddenCount">0</b>개는 빼고 보이는 행만 처리 <span class="badge">결과 시트 3개에는 보이는 행만 담깁니다</span>
     </label>
 
     <div class="field qg-ref">
@@ -122,11 +123,13 @@
     <div id="qgDone" class="hidden">
       <button id="qgDownload" class="big">⬇ 엑셀 다운로드</button>
       <p class="hint qg-after">원본 시트 맨 뒤에 <b>geom</b>(EWKT) · <b>좌표결과</b> · <b>찾은주소</b> 열이 붙습니다.
-        결과 칸은 <span class="qg-swatch fail"></span>실패 · <span class="qg-swatch guess"></span>추정 색으로 표시됩니다.</p>
+        결과 칸은 <span class="qg-swatch fail"></span>실패 · <span class="qg-swatch guess"></span>추정 색으로 표시됩니다.
+        원본 시트 뒤에는 <b>결과_전체</b> · <b>결과_완료</b> · <b>결과_에러</b>(실패·추정) 시트가 함께 저장됩니다.</p>
 
       <div id="qgIssuesWrap" class="hidden">
         <h3>확인이 필요한 행 <span id="qgIssuesBadge" class="badge"></span></h3>
         <p class="hint">주소를 고쳐 쓰거나 장소 이름을 넣고 <b>다시 찾기</b>를 누르세요. "추정"은 장소 이름으로 찾은 것이라 위치가 맞는지 한 번 확인하세요.</p>
+        <label class="checkbox"><input type="checkbox" id="qgOnlyUnresolved"> 미해결만 보기</label>
         <div class="qg-table-wrap">
           <table class="qg-table" id="qgIssues"></table>
         </div>

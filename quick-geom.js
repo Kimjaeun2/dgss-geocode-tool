@@ -8,7 +8,8 @@
      3) 주소 열 → 카카오 주소검색
      4) 참조 시트의 주소 → 카카오 주소검색
      5) 장소명 → 카카오 장소검색 ('추정')
-   숨긴 행은 기본으로 빼고, 그때는 보이는 행만 모은 '레이어' 시트를 따로 만든다.
+   숨긴 행은 기본으로 뺀다. 저장할 때 처리 대상 행을 결과_전체/완료/에러
+   3개 시트로도 담는다 (src/split.js).
 
    상세 지오코딩(index.html/app.js)과의 차이:
    - 사람이 고르던 것(제목줄·좌표 열·주소 열·장소명 열·지역·참조 키)을 자동 추정
@@ -27,6 +28,7 @@ if (typeof XLSX === 'undefined') missing.push('XLSX (엑셀, cdnjs)');
 if (typeof proj4 === 'undefined' || typeof window.CRS_LIST === 'undefined') missing.push('proj4 / src/crs.js');
 if (typeof kakao === 'undefined' || !kakao.maps || !kakao.maps.services) missing.push('카카오맵 JS SDK (dapi.kakao.com)');
 if (typeof Addr === 'undefined' || typeof Gate === 'undefined' || typeof QuickGeo === 'undefined') missing.push('src/address.js · gate.js · quickgeo.js');
+if (typeof Split === 'undefined') missing.push('src/split.js');
 if (missing.length) {
   $('uploadStatus').className = 'status warn';
   $('uploadStatus').textContent = '다음 라이브러리를 불러오지 못해 시작할 수 없습니다: ' + missing.join(', ') +
@@ -445,7 +447,7 @@ $('qgRun').addEventListener('click', async () => {
     $('qgWarn').classList.remove('hidden');
     $('qgWarn').textContent = `중지했습니다. 처리된 ${st.results.size}건까지만 결과에 들어갑니다.`;
   }
-  st.issues = rows.filter((i) => st.results.has(i) && (st.results.get(i).level === '추정' || st.results.get(i).level === '실패'));
+  st.issues = rows.filter((i) => st.results.has(i) && isIssue(st.results.get(i)));
   renderSummary();
   renderIssues();
   $('qgDone').classList.remove('hidden');
@@ -467,21 +469,41 @@ function renderSummary() {
     `<span class="ok">✔ 주소 정확 ${n.정확}</span><span class="place">◐ 추정 ${n.추정}</span><span class="fail">✖ 실패 ${n.실패}</span>`;
 }
 
+/** 아직 확인이 필요한 결과인가 — 저장 시 '결과_에러'로 가는 기준과 같다 */
+const isIssue = (r) => r.level === '추정' || r.level === '실패';
+
+function resultCell(r) {
+  const cls = r.level === '추정' ? 'guess' : r.level === '실패' ? 'fail' : 'ok';
+  return `<span class="qg-level ${cls}">${r.level}</span><div class="qg-found">${escapeHtml(r.found)}</div>`;
+}
+
+/* 표를 다시 그리지 않고 행만 숨긴다 — 다른 행에 입력해 둔 주소가 지워지지 않게 */
+function applyIssueFilter() {
+  const only = $('qgOnlyUnresolved').checked;
+  let remain = 0;
+  $('qgIssues').querySelectorAll('tr[data-idx]').forEach((tr) => {
+    const open = isIssue(st.results.get(parseInt(tr.dataset.idx, 10)));
+    if (open) remain++;
+    tr.classList.toggle('hidden', only && !open);
+  });
+  $('qgIssuesBadge').textContent = remain + '건';
+}
+$('qgOnlyUnresolved').addEventListener('change', applyIssueFilter);
+
 function renderIssues() {
   $('qgIssuesWrap').classList.toggle('hidden', !st.issues.length);
-  $('qgIssuesBadge').textContent = st.issues.length + '건';
   let html = '<tr><th>행</th><th>장소명</th><th>검색할 주소 (고쳐 쓰기)</th><th>결과</th><th></th></tr>';
   st.issues.forEach((idx) => {
     const r = st.results.get(idx);
-    const cls = r.level === '추정' ? 'guess' : r.level === '실패' ? 'fail' : 'ok';
     const p = st.plans.get(idx);
     const guess = r.input || (p && p.queries && p.queries[0]) || queriesOf(idx)[0] || nameOf(idx);
     html += `<tr data-idx="${idx}"><td>${excelRow(idx)}</td><td>${escapeHtml(nameOf(idx))}</td>` +
       `<td><input type="text" value="${escapeHtml(guess)}"></td>` +
-      `<td><span class="qg-level ${cls}">${r.level}</span><div class="qg-found">${escapeHtml(r.found)}</div></td>` +
+      `<td>${resultCell(r)}</td>` +
       `<td><button class="secondary qg-retry">다시 찾기</button></td></tr>`;
   });
   $('qgIssues').innerHTML = html;
+  applyIssueFilter();
 }
 
 /* 다시 찾기: 입력한 글자를 주소로 먼저, 안 되면 장소 이름으로 검색 */
@@ -498,10 +520,14 @@ $('qgIssues').addEventListener('click', async (e) => {
   const res = await geocode([QuickGeo.withRegion(text, region())], text);
   st.results.set(idx, Object.assign({ input: text }, res));
   renderSummary();
-  renderIssues();
+  // 이 행만 갱신한다 (표 전체를 다시 그리면 다른 행에 입력해 둔 주소가 사라진다)
+  tr.cells[3].innerHTML = resultCell(res);
+  e.target.disabled = false;
+  e.target.textContent = '다시 찾기';
+  applyIssueFilter();
 });
 
-// ====== 다운로드: 원본 시트 셀에 직접 쓰고, 숨긴 행을 뺐으면 '레이어' 시트도 만든다 ======
+// ====== 다운로드: 원본 시트 셀에 직접 쓰고, 결과 3개 시트를 뒤에 붙인다 ======
 $('qgDownload').addEventListener('click', () => {
   const ws = st.ws, crs = crsSel.value;
   const writer = window.XLSXStyle || XLSX;
@@ -535,31 +561,46 @@ $('qgDownload').addEventListener('click', () => {
   ws['!cols'][cols.geom] = { wch: 44 };
   ws['!cols'][cols.found] = { wch: 36 };
 
-  // 숨긴 행을 뺐다면: 보이는 행만 모은 '레이어' 시트 (DB 적재용, 맨 앞에 둔다)
-  const hiddenSkipped = $('qgSkipHidden').checked && [...st.hidden].some((i) => i > st.headerRow);
-  if (hiddenSkipped) {
-    const rows = targetRows();
-    const width = st.aoa.reduce((m, r) => Math.max(m, (r || []).length), 0);
-    const pad = (r) => Array.from({ length: width }, (_, c) => (r && r[c] != null ? r[c] : ''));
-    const head = pad(st.aoa[st.headerRow]).concat([OUT.geom, OUT.level, OUT.found]);
-    const body = rows.map((i) => pad(st.aoa[i]).concat(st.results.has(i) ? outValues(st.results.get(i)) : ['', '', '']));
-    const layer = XLSX.utils.aoa_to_sheet([head].concat(body));
-    rows.forEach((i, k) => {
+  // 결과 3개 시트: 처리 대상 행만. 저장용 통합문서를 복사해 붙이므로 다시 저장해도 쌓이지 않는다
+  const width = st.aoa.reduce((m, r) => Math.max(m, (r || []).length), 0);
+  const pad = (r, n) => Array.from({ length: n }, (_, c) => (r && r[c] != null ? r[c] : ''));
+  const head = pad(st.aoa[st.headerRow], width);
+  // 원본에 이미 결과 열이 있으면 그 자리에 쓰고, 없으면 뒤에 붙인다
+  const outAt = Object.keys(OUT).map((k) => {
+    const c = head.findIndex((h) => str(h) === OUT[k]);
+    return c >= 0 ? c : head.push(OUT[k]) - 1;
+  });
+  const group = {
+    sheet: st.sheet.name,
+    header: head,
+    rows: targetRows().map((i) => {
       const res = st.results.get(i);
-      const s = res && fillOf(res);
-      if (s) for (let c = width; c < width + 3; c++) layer[XLSX.utils.encode_cell({ r: k + 1, c })].s = s;
-    });
-    layer['!cols'] = [];
-    layer['!cols'][width] = { wch: 44 };
-    layer['!cols'][width + 2] = { wch: 36 };
-    if (!st.layerName || !workbook.Sheets[st.layerName]) {
-      st.layerName = uniqueName('레이어(숨김제외)', new Set(workbook.SheetNames));
-      workbook.SheetNames.unshift(st.layerName);
-    }
-    workbook.Sheets[st.layerName] = layer;
-  }
+      const values = pad(st.aoa[i], head.length);
+      if (res) outValues(res).forEach((v, k) => { values[outAt[k]] = v; });
+      return { no: excelRow(i), values, state: !res ? 'pending' : isIssue(res) ? 'error' : 'done', tag: res };
+    }),
+  };
 
-  writer.writeFile(workbook, originalBaseName + '_geom.xlsx', { cellStyles: true });
+  const out = Object.assign({}, workbook, {
+    SheetNames: workbook.SheetNames.slice(),
+    Sheets: Object.assign({}, workbook.Sheets),
+  });
+  Split.build([group]).forEach((part) => {
+    const sheet = XLSX.utils.aoa_to_sheet(part.aoa);
+    const at = [OUT.geom, OUT.level, OUT.found].map((name) => part.aoa[0].indexOf(name));
+    part.tags.forEach((res, k) => {
+      const s = res && fillOf(res);
+      if (s) at.forEach((c) => { sheet[XLSX.utils.encode_cell({ r: k + 1, c })].s = s; });
+    });
+    sheet['!cols'] = [];
+    sheet['!cols'][at[0]] = { wch: 44 };
+    sheet['!cols'][at[2]] = { wch: 36 };
+    const n = uniqueName(part.name, new Set(out.SheetNames));
+    out.SheetNames.push(n);
+    out.Sheets[n] = sheet;
+  });
+
+  writer.writeFile(out, originalBaseName + '_geom.xlsx', { cellStyles: true });
   if (!window.XLSXStyle) {
     $('qgWarn').classList.remove('hidden');
     $('qgWarn').textContent = '서식 라이브러리를 못 불러와 색 채우기 없이 저장했습니다 (좌표 값은 정상).';
