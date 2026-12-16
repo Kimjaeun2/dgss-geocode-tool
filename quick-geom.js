@@ -530,7 +530,6 @@ $('qgIssues').addEventListener('click', async (e) => {
 // ====== 다운로드: 원본 시트 셀에 직접 쓰고, 결과 3개 시트를 뒤에 붙인다 ======
 $('qgDownload').addEventListener('click', () => {
   const ws = st.ws, crs = crsSel.value;
-  const writer = window.XLSXStyle || XLSX;
   workbook.SheetNames.forEach((n) => toWritableStyles(workbook.Sheets[n]));
 
   const range = XLSX.utils.decode_range(ws['!ref'] || 'A1');
@@ -562,24 +561,7 @@ $('qgDownload').addEventListener('click', () => {
   ws['!cols'][cols.found] = { wch: 36 };
 
   // 결과 3개 시트: 처리 대상 행만. 저장용 통합문서를 복사해 붙이므로 다시 저장해도 쌓이지 않는다
-  const width = st.aoa.reduce((m, r) => Math.max(m, (r || []).length), 0);
-  const pad = (r, n) => Array.from({ length: n }, (_, c) => (r && r[c] != null ? r[c] : ''));
-  const head = pad(st.aoa[st.headerRow], width);
-  // 원본에 이미 결과 열이 있으면 그 자리에 쓰고, 없으면 뒤에 붙인다
-  const outAt = Object.keys(OUT).map((k) => {
-    const c = head.findIndex((h) => str(h) === OUT[k]);
-    return c >= 0 ? c : head.push(OUT[k]) - 1;
-  });
-  const group = {
-    sheet: st.sheet.name,
-    header: head,
-    rows: targetRows().map((i) => {
-      const res = st.results.get(i);
-      const values = pad(st.aoa[i], head.length);
-      if (res) outValues(res).forEach((v, k) => { values[outAt[k]] = v; });
-      return { no: excelRow(i), values, state: !res ? 'pending' : isIssue(res) ? 'error' : 'done', tag: res };
-    }),
-  };
+  const group = buildGroup(crs);
 
   const out = Object.assign({}, workbook, {
     SheetNames: workbook.SheetNames.slice(),
@@ -600,11 +582,47 @@ $('qgDownload').addEventListener('click', () => {
     out.Sheets[n] = sheet;
   });
 
-  writer.writeFile(out, originalBaseName + '_geom.xlsx', { cellStyles: true });
+  writeBook(out, originalBaseName + '_geom.xlsx', { cellStyles: true });
   if (!window.XLSXStyle) {
     $('qgWarn').classList.remove('hidden');
     $('qgWarn').textContent = '서식 라이브러리를 못 불러와 색 채우기 없이 저장했습니다 (좌표 값은 정상).';
   }
+});
+
+/* 처리 대상 행 + 결과 3열을 Split.build 에 넘길 묶음으로 만든다 (엑셀 저장·CSV 공용) */
+function buildGroup(crs) {
+  const width = st.aoa.reduce((m, r) => Math.max(m, (r || []).length), 0);
+  const pad = (r, n) => Array.from({ length: n }, (_, c) => (r && r[c] != null ? r[c] : ''));
+  const head = pad(st.aoa[st.headerRow], width);
+  // 원본에 이미 결과 열이 있으면 그 자리에 쓰고, 없으면 뒤에 붙인다
+  const outAt = Object.keys(OUT).map((k) => {
+    const c = head.findIndex((h) => str(h) === OUT[k]);
+    return c >= 0 ? c : head.push(OUT[k]) - 1;
+  });
+  return {
+    sheet: st.sheet.name,
+    header: head,
+    rows: targetRows().map((i) => {
+      const res = st.results.get(i);
+      const values = pad(st.aoa[i], head.length);
+      if (res) {
+        const xy = res.lon ? project(res.lon, res.lat, crs) : null;
+        [xy ? QuickGeo.toEwkt(xy.x, xy.y, crs) : '', res.level, res.found || ''].forEach((v, k) => { values[outAt[k]] = v; });
+      }
+      return { no: excelRow(i), values, state: !res ? 'pending' : isIssue(res) ? 'error' : 'done', tag: res };
+    }),
+  };
+}
+
+// ====== 완료 행만 CSV: 원본시트/원본행 열 없이 제목줄+데이터. 엑셀에서 한글이 깨지지 않게 BOM 을 붙인다 ======
+$('qgCsv').addEventListener('click', () => {
+  const done = Split.build([buildGroup(crsSel.value)])[1]; // 결과_완료
+  if (done.aoa.length < 2) { alert('완료된 행이 없습니다.'); return; }
+  const csv = XLSX.utils.sheet_to_csv(XLSX.utils.aoa_to_sheet(done.aoa.map((r) => r.slice(2))));
+  const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: originalBaseName + '_geom_완료.csv' });
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
 });
 
 function findHeaderCell(ws, r, range, name) {

@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>간편 geom 만들기</title>
-<link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
 <link rel="stylesheet" href="style.css">
 <!-- 엑셀 읽기 (커뮤니티판) + 서식 유지 쓰기 (xlsx-js-style → window.XLSXStyle). address-match.html 과 같은 방식 -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -122,6 +121,7 @@
 
     <div id="qgDone" class="hidden">
       <button id="qgDownload" class="big">⬇ 엑셀 다운로드</button>
+      <button id="qgCsv" class="secondary">⬇ 완료 행만 CSV</button>
       <p class="hint qg-after">원본 시트 맨 뒤에 <b>geom</b>(EWKT) · <b>좌표결과</b> · <b>찾은주소</b> 열이 붙습니다.
         결과 칸은 <span class="qg-swatch fail"></span>실패 · <span class="qg-swatch guess"></span>추정 색으로 표시됩니다.
         원본 시트 뒤에는 <b>결과_전체</b> · <b>결과_완료</b> · <b>결과_에러</b>(실패·추정) 시트가 함께 저장됩니다.</p>

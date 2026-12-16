@@ -40,6 +40,25 @@ const KAKAO_ZERO = () => kakao.maps.services.Status.ZERO_RESULT;
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
 /**
+ * 엑셀 저장 공통 진입점: 모든 셀에 맑은 고딕을 입히고 저장한다.
+ * 서식 라이브러리(xlsx-js-style → window.XLSXStyle)가 있어야 글꼴이 저장된다.
+ * 없으면(로드 실패) 글꼴 없이 저장한다. 이미 있는 채우기 색 등은 그대로 둔다.
+ */
+function writeBook(wb, fileName, opts) {
+  if (window.XLSXStyle) {
+    Object.keys(wb.Sheets).forEach((n) => {
+      const ws = wb.Sheets[n];
+      Object.keys(ws).forEach((a) => {
+        if (a[0] === '!') return;
+        const s = ws[a].s || {};
+        ws[a].s = Object.assign({}, s, { font: Object.assign({ name: '맑은 고딕', sz: 10 }, s.font) });
+      });
+    });
+  }
+  (window.XLSXStyle || XLSX).writeFile(wb, fileName, opts);
+}
+
+/**
  * 카카오 검색 1회 실행.
  * 결과: { state: 'ok' | 'zero' | 'error', data }
  * 네트워크/쿼터 오류(error)는 호출부에서 재시도한다.

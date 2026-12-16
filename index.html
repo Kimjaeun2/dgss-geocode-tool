@@ -4,10 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>방제지리정보 주소 지오코딩 도구</title>
-<link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
 <link rel="stylesheet" href="style.css">
 <!-- 엑셀 읽기/쓰기 -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>window.__XLSX_COMMUNITY = window.XLSX;</script>
+<!-- 서식(맑은 고딕)을 쓸 수 있는 SheetJS 포크. 저장할 때만 쓰고, 로드 실패 시 글꼴만 생략된다 (address-match.html 과 같은 방식) -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<script>
+  window.XLSXStyle = (window.XLSX !== window.__XLSX_COMMUNITY) ? window.XLSX : null;
+  window.XLSX = window.__XLSX_COMMUNITY;
+</script>
 <!-- 좌표계 변환 -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.9.0/proj4.js"></script>
 <script src="src/crs.js"></script>
