@@ -1338,7 +1338,7 @@ $('downloadBtn').addEventListener('click', () => {
   outNames.push(sn);
   outSheets[sn] = XLSX.utils.aoa_to_sheet(summary);
 
-  XLSX.writeFile({ SheetNames: outNames, Sheets: outSheets }, originalFileName);
+  writeBook({ SheetNames: outNames, Sheets: outSheets }, originalFileName);
 });
 
 // ====== 대체주소 사전만 따로 저장 ======
@@ -1348,7 +1348,7 @@ $('dictDownloadBtn').addEventListener('click', () => {
     return;
   }
   const ws = XLSX.utils.aoa_to_sheet(Dict.toAOA());
-  XLSX.writeFile({ SheetNames: ['대체주소사전'], Sheets: { '대체주소사전': ws } }, '대체주소사전.xlsx');
+  writeBook({ SheetNames: ['대체주소사전'], Sheets: { '대체주소사전': ws } }, '대체주소사전.xlsx');
 });
 
 })();

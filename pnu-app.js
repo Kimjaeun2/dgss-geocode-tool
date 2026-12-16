@@ -420,8 +420,7 @@ $('pnuDownloadBtn').addEventListener('click', () => {
   outNames.push(sn);
   outSheets[sn] = XLSX.utils.aoa_to_sheet(summary);
 
-  const writer = window.XLSXStyle || XLSX; // 색칠된 셀은 스타일 지원 라이브러리로 써야 실제로 저장된다
-  writer.writeFile({ SheetNames: outNames, Sheets: outSheets }, originalBaseName + '_지번PNU.xlsx');
+  writeBook({ SheetNames: outNames, Sheets: outSheets }, originalBaseName + '_지번PNU.xlsx'); // 색칠·글꼴은 스타일 지원 라이브러리로 써야 저장된다
 });
 
 })();
