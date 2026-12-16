@@ -85,6 +85,12 @@
       </div>
     </div>
 
+    <label class="checkbox" id="qgCompareField">
+      <input type="checkbox" id="qgCompare" checked>
+      좌표가 있는 행도 주소로 검색해, 위치가 <input type="number" id="qgCompareM" value="300" min="10" step="50" class="qg-num"> m 넘게 다르면 "확인"으로 표시
+      <span class="badge">바다·엉뚱한 곳에 찍힌 좌표를 찾습니다 (카카오 호출이 늘어납니다)</span>
+    </label>
+
     <label class="checkbox qg-hidden-field hidden" id="qgHiddenField">
       <input type="checkbox" id="qgSkipHidden" checked>
       숨긴 행 <b id="qgHiddenCount">0</b>개는 빼고 보이는 행만 처리 <span class="badge">결과 시트 3개에는 보이는 행만 담깁니다</span>

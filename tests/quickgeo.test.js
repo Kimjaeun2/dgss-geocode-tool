@@ -42,6 +42,16 @@ test('inferRegion / withRegion — 시군구 빠진 주소 보정', function () 
   eq(QuickGeo.withRegion('울진군 근남면 구산리 1111-1', '울진군'), '울진군 근남면 구산리 1111-1', '이미 있으면 그대로');
 });
 
+test('distanceM — 경위도 거리(m)', function () {
+  eq(QuickGeo.distanceM(129.4, 36.9, 129.4, 36.9), 0, '같은 점');
+  // 위도 0.001도 ≈ 111m
+  var d = QuickGeo.distanceM(129.4, 36.9, 129.4, 36.901);
+  eq(d > 108 && d < 114, true, '0.001도 ≈ 111m: ' + d);
+  // 경도 0.001도(위도 37) ≈ 89m
+  var e = QuickGeo.distanceM(129.4, 37, 129.401, 37);
+  eq(e > 86 && e < 92, true, '경도 0.001도 ≈ 89m: ' + e);
+});
+
 test('toEwkt — SRID 포함 EWKT', function () {
   eq(QuickGeo.toEwkt(1.5, 2, 'EPSG:5186'), 'SRID=5186;POINT(1.5 2)', '5186');
 });
